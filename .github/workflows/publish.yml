@@ -1,0 +1,33 @@
+name: Publish locked page
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [keys/sealed.json]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site folder
+        run: |
+          test -f keys/sealed.json || { echo "Not ready yet"; exit 1; }
+          mkdir -p _site/keys
+          cp index.html _site/
+          cp -r b _site/
+          cp keys/owner.json keys/sealed.json _site/keys/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

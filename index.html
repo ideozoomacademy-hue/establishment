@@ -1,0 +1,53 @@
+<!DOCTYPE html><html lang="ta"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Establishment</title>
+<style>body{font-family:system-ui,'Noto Sans Tamil',sans-serif;margin:0;background:#f6f7f9;color:#1d2330}
+.wrap{max-width:900px;margin:auto;padding:16px}#lock{max-width:340px;margin:18vh auto;text-align:center;padding:0 16px}
+input,select{font-size:16px;padding:11px;box-sizing:border-box;border:1px solid #c9ced8;border-radius:10px;background:#fff}
+#pw,#q{width:100%}button{font-size:16px;padding:11px 18px;margin-top:10px;border:0;border-radius:10px;background:#1f5fbf;color:#fff;width:100%}
+.err{color:#b3261e;min-height:1.4em;margin-top:8px}.card{background:#fff;border-radius:12px;padding:12px 14px;margin:8px 0;box-shadow:0 1px 2px #0001}
+.meta{font-size:13px;color:#5b6475}.s{margin:4px 0;font-weight:600}.fn{font-size:13px;color:#3d4556;word-break:break-word}.no{font-size:13px;color:#8a5a00}
+.acts{display:flex;gap:16px;margin-top:6px}.open,.drv{background:none;color:#1f5fbf;padding:0;width:auto;margin:0;font-size:15px;text-decoration:underline;border:0;cursor:pointer}
+#app{display:none}.row{display:flex;gap:8px;margin-top:8px}.row select{flex:1;min-width:0}.none{font-size:13px;color:#8a92a3}
+.hint{font-size:12px;color:#8a92a3;margin:6px 2px 0}</style></head>
+<body><div id="lock"><h2>🔒 Establishment</h2><input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+<button id="go">Open</button><div class="err" id="err"></div></div>
+<div class="wrap" id="app"><h2>Establishment files</h2>
+<input id="q" placeholder="Search name, number, year, subject, file name…" autocomplete="off">
+<p class="hint">Type any words or numbers, for example: 33808 · pension 2026 · deputation Kangeyam · seniority JA</p>
+<div class="row"><select id="tp"><option value="">All types</option></select><select id="yr"><option value="">All years</option></select>
+<select id="so"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">File name A–Z</option></select></div>
+<p class="meta" id="count"></p><div id="list"></div></div>
+<script>
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));const KEYS={};let rows=[];
+async function dec(bid,buf){const u=new Uint8Array(buf);return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},KEYS[bid],u.slice(12));}
+async function unlock(){const e=document.getElementById('err');e.textContent='Opening…';let o,sl;
+try{o=await (await fetch('keys/owner.json',{cache:'no-store'})).json();sl=await (await fetch('keys/sealed.json',{cache:'no-store'})).json();}catch(x){e.textContent='Could not load the page. Check your internet and try again.';return;}
+if(!(window.crypto&&crypto.subtle)){e.textContent='This browser cannot open the page. Please use Chrome.';return;}
+let priv;try{const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(document.getElementById('pw').value.normalize('NFC').trim()),'PBKDF2',false,['deriveKey']);
+const w=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(o.salt),iterations:o.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+priv=await crypto.subtle.importKey('pkcs8',await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(o.iv)},w,b64(o.encPriv)),{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);}catch(x){e.textContent='Wrong password';return;}
+try{for(const s of sl.b){const eph=await crypto.subtle.importKey('spki',b64(s.eph),{name:'ECDH',namedCurve:'P-256'},false,[]);
+const bits=await crypto.subtle.deriveBits({name:'ECDH',public:eph},priv,256);const hk=await crypto.subtle.importKey('raw',bits,'HKDF',false,['deriveKey']);
+const a=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(32),info:new TextEncoder().encode('establishment-data-key')},hk,{name:'AES-GCM',length:256},false,['decrypt']);
+KEYS[s.id]=await crypto.subtle.importKey('raw',await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(s.iv)},a,b64(s.ct)),'AES-GCM',false,['decrypt']);
+const list=JSON.parse(new TextDecoder().decode(await dec(s.id,await (await fetch('b/'+s.id+'/list.bin')).arrayBuffer())));list.forEach(r=>{r.b=s.id;r.h=hay(r);rows.push(r)});}}
+catch(x){e.textContent='Could not open the files. Try again.';return;}
+document.getElementById('pw').value='';document.getElementById('lock').style.display='none';document.getElementById('app').style.display='block';
+const add=(id,vals)=>vals.forEach(v=>{const op=document.createElement('option');op.value=op.textContent=v;document.getElementById(id).append(op)});
+add('yr',[...new Set(rows.map(r=>r.y).filter(Boolean))].sort().reverse());add('tp',[...new Set(rows.map(r=>r.t).filter(Boolean))].sort());show();}
+function norm(s){return String(s||'').toLowerCase().normalize('NFC')}
+function hay(r){const t=norm([r.y,r.n,r.d,r.t,r.s,r.i,r.fn,r.no].join(' '));return t+' '+t.replace(/[^\p{L}\p{N}]+/gu,'')}
+function sk(r){const d=r.d||'';return (r.y||'0000')+(d.length===10?d.slice(6)+d.slice(3,5)+d.slice(0,2):'')}
+function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function show(){const q=norm(document.getElementById('q').value).trim().split(/\s+/).filter(Boolean),y=document.getElementById('yr').value,t=document.getElementById('tp').value,so=document.getElementById('so').value;
+let f=rows.filter(r=>(!y||r.y===y)&&(!t||r.t===t)&&q.every(w=>r.h.includes(w)||r.h.includes(w.replace(/[^\p{L}\p{N}]+/gu,''))));
+f.sort(so==='az'?(a,b)=>a.fn.localeCompare(b.fn):so==='old'?(a,b)=>sk(a).localeCompare(sk(b)):(a,b)=>sk(b).localeCompare(sk(a)));
+document.getElementById('count').textContent=f.length+' of '+rows.length+' files';
+document.getElementById('list').innerHTML=f.slice(0,300).map((r,ix)=>`<div class="card"><div class="meta">${esc(r.t)}${r.y?' · '+esc(r.y):''}${r.n?' · '+esc(r.n):''}${r.d?' · '+esc(r.d):''}</div><div class="s">${esc(r.s||r.fn)}</div><div class="fn">${esc(r.fn)}</div>${r.no?`<div class="no">${esc(r.no)}</div>`:''}<div class="acts">${r.f?`<button class="open" data-b="${esc(r.b)}" data-f="${esc(r.f)}" data-m="${esc(r.m)}" data-x="${esc(r.x)}" data-n="${esc(r.fn)}">Open file</button>`:'<span class="none">File not on this page</span>'}${r.l?`<a class="drv" href="${esc(r.l)}" target="_blank" rel="noopener noreferrer">Open in Drive</a>`:''}</div></div>`).join('');}
+document.getElementById('list').onclick=async ev=>{const t=ev.target.closest('.open');if(!t)return;t.textContent='Opening…';
+try{const pt=await dec(t.dataset.b,await (await fetch('b/'+t.dataset.b+'/f/'+t.dataset.f+'.bin')).arrayBuffer());const url=URL.createObjectURL(new Blob([pt],{type:t.dataset.m}));
+const a=document.createElement('a');a.href=url;if(t.dataset.x==='pdf'||t.dataset.m.startsWith('image/')){a.target='_blank'}else{a.download=t.dataset.n||('file.'+t.dataset.x)}
+document.body.append(a);a.click();a.remove();t.textContent='Open file';}catch(x){t.textContent='Could not open';}};
+document.getElementById('go').onclick=unlock;document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')unlock()};
+['q'].forEach(i=>document.getElementById(i).oninput=show);['yr','tp','so'].forEach(i=>document.getElementById(i).onchange=show);
+</script></body></html>
