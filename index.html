@@ -25,6 +25,9 @@ header{position:sticky;top:0;z-index:5;background:#101418;color:#eef1f4;padding:
 .sb{max-width:900px;margin:0 auto;display:flex;align-items:center;background:#fff;border-radius:14px;padding-left:14px}
 .sb svg{flex:none}.sb input{flex:1;border:0;outline:0;background:none;color:#101418;padding:14px 10px;font-size:17px}
 .clr{border:0;background:none;color:#5a6472;font-size:22px;width:48px;height:48px;display:none}
+.modes{max-width:900px;margin:10px auto 0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.modes::-webkit-scrollbar{display:none}
+.md{flex:none;border:1px solid #3a444f;background:none;color:#cfd6de;border-radius:999px;height:36px;padding:0 13px;font-size:14px;font-weight:700;white-space:nowrap}.md.on{background:#ffd84a;border-color:#ffd84a;color:#101418}
+.st{font-size:14px;color:var(--ink);margin-top:4px}.st b{color:var(--mute);font-weight:600}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px 4px;max-width:932px;margin:0 auto;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--chip);border-radius:999px;height:40px;padding:0 15px;font-size:15px;font-weight:700;white-space:nowrap}
@@ -57,7 +60,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 <button class="go" id="go" type="submit">Open</button><div class="err" id="err"></div></form></div>
 <div id="app"><header><div class="top"><div><h2>Establishment</h2><small id="sub"></small></div><button class="lockbtn" id="lockb">Lock</button></div>
 <div class="sb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5a6472" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-<input id="q" type="search" placeholder="Search name, number, year…  தேடு" autocomplete="off" enterkeyhint="search"><button class="clr" id="clr" aria-label="Clear">×</button></div></header>
+<input id="q" type="search" placeholder="Search name, number, year…  தேடு" autocomplete="off" enterkeyhint="search"><button class="clr" id="clr" aria-label="Clear">×</button></div><datalist id="names"></datalist>
+<div class="modes" id="modes"><button class="md on" data-m="all">All · அனைத்தும்</button><button class="md" data-m="p">Staff name · பெயர்</button><button class="md" data-m="n">Letter no. · கடித எண்</button><button class="md" data-m="fn">File name · கோப்பு</button><button class="md" data-m="s">Subject · பொருள்</button></div></header>
 <div class="chips" id="chips"></div>
 <main><div class="bar"><div class="cnt" id="count"></div><div style="display:flex;gap:8px"><select id="yr" aria-label="Year"><option value="">All years</option></select>
 <select id="so" aria-label="Sort"><option value="new">Newest</option><option value="old">Oldest</option><option value="az">A–Z</option></select></div></div>
@@ -65,7 +69,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 <script>
 {
 const $=i=>document.getElementById(i);const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-let KEYS={},rows=[],type='',limit=60;
+let KEYS={},rows=[],type='',limit=60,mode='all';
+const PH={all:'Search anything: name, number, year…  தேடு',p:'Type a staff name, e.g. Sivakumar',n:'Type a letter number, e.g. 4204/A1/2024 or 4204',fn:'Type part of a file name',s:'Type words from the subject'};
+const TL={'அ':'a','ஆ':'b','இ':'c','ஈ':'d','உ':'e','ஊ':'f','க':'k'};
+function nn(s){return norm(s).replace(/ந\.?\s*க\.?\s*எண்\.?|மு\.?\s*எண்\.?|எண்\.?|rc\.?\s*no\.?|no\.?|ref\.?/g,' ').replace(/[அஆஇஈஉஊக](?![\u0BBE-\u0BCD])/g,c=>TL[c]).replace(/[^\p{L}\p{N}]+/gu,'')}
 const TA={'Transfer counselling':'கலந்தாய்வு','Transfer':'மாறுதல்','Promotion / panel':'பதவி உயர்வு','Promotion / posting':'பதவி உயர்வு','Seniority list':'முதுநிலை','Pension':'ஓய்வூதியம்','Pay':'ஊதியம்','Pay fixation':'ஊதிய நிர்ணயம்','Deputation':'பகராண்மை','Leave':'விடுப்பு','Bio data':'சுயவிவரம்','Service register':'பணிப்பதிவேடு','Vacancy':'காலியிடம்','Disciplinary':'ஒழுங்கு நடவடிக்கை','Selection grade':'தேர்வுநிலை','Advances':'முன்பணம்','Relieving order':'விடுவிப்பு','Rules / reference':'விதிகள்','Staff list':'பணியாளர் பட்டியல்','Other staff matter':'இதர','Photo':'புகைப்படம்'};
 async function dec(bid,buf){const u=new Uint8Array(buf);return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},KEYS[bid],u.slice(12));}
 async function unlock(ev){ev&&ev.preventDefault();const e=$('err');e.textContent='Opening… please wait';let o,sl;
@@ -81,25 +88,29 @@ KEYS[s.id]=await crypto.subtle.importKey('raw',await crypto.subtle.decrypt({name
 JSON.parse(new TextDecoder().decode(await dec(s.id,await (await fetch('b/'+s.id+'/list.bin')).arrayBuffer()))).forEach(r=>{r.b=s.id;all.push(r)});}}
 catch(x){e.textContent='Could not open the files. Try again.';return;}
 start(all);}
-function start(list){rows=list.map(r=>(r.h=hay(r),r));$('pw').value='';e0();$('lock').style.display='none';$('app').style.display='block';
+function start(list){rows=list.map(r=>(r.h=hay(r),r.hp=norm(r.p)+' '+norm(r.p).replace(/[^\p{L}\p{N}]+/gu,''),r.hn=nn(r.n),r.hf=norm(r.fn),r.hs=norm(r.s),r));
+const nm=new Set();rows.forEach(r=>String(r.p||'').split(/;\s*/).forEach(x=>{x=x.split(' | ')[0].trim();if(x&&!/^\+\d/.test(x))nm.add(x)}));$('names').innerHTML=[...nm].sort().map(x=>`<option value="${esc(x)}">`).join('');$('pw').value='';e0();$('lock').style.display='none';$('app').style.display='block';
 $('sub').textContent=rows.length+' files · '+rows.filter(r=>r.f).length+' open here';
 const cnt={};rows.forEach(r=>cnt[r.t]=(cnt[r.t]||0)+1);
 $('chips').innerHTML=[['',rows.length]].concat(Object.entries(cnt).sort((a,b)=>b[1]-a[1])).map(([t,n])=>`<button class="chip${t===type?' on':''}" data-t="${esc(t)}">${t?esc(TA[t]||t):'All · அனைத்தும்'}<b>${n}</b></button>`).join('');
 [...new Set(rows.map(r=>r.y).filter(Boolean))].sort().reverse().forEach(v=>{const op=document.createElement('option');op.value=op.textContent=v;$('yr').append(op)});show();}
+function sn(p){const a=String(p).split(/;\s*/);return a.slice(0,6).join('; ')+(a.length>6?' …':'')}
 function e0(){$('err').textContent=''}
 function norm(s){return String(s||'').toLowerCase().normalize('NFC')}
-function hay(r){const t=norm([r.y,r.n,r.d,r.t,TA[r.t],r.s,r.i,r.fn,r.no].join(' '));return t+' '+t.replace(/[^\p{L}\p{N}]+/gu,'')}
+function hay(r){const t=norm([r.y,r.n,r.d,r.t,TA[r.t],r.s,r.i,r.fn,r.no,r.p,r.ps].join(' '));return t+' '+t.replace(/[^\p{L}\p{N}]+/gu,'')+' '+nn(r.n)}
 function sk(r){const d=r.d||'';return (r.y||'0000')+(d.length===10?d.slice(6)+d.slice(3,5)+d.slice(0,2):'')}
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function hl(s,q){let h=esc(s);q.filter(w=>w.length>1).forEach(w=>{const re=new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi');h=h.replace(/(<[^>]*>)|([^<]+)/g,(m,tag,txt)=>tag||txt.replace(re,'<mark>$1</mark>'))});return h}
 function ft(x){return x==='pdf'?['pdf','PDF']:/^xls/.test(x||'')?['xls','XLS']:/^doc/.test(x||'')?['doc','DOC']:/jpe?g|png/.test(x||'')?['img','IMG']:['na','—']}
 function show(){const raw=$('q').value;$('clr').style.display=raw?'block':'none';const q=norm(raw).trim().split(/\s+/).filter(Boolean),y=$('yr').value,so=$('so').value;
-const f=rows.filter(r=>(!y||r.y===y)&&(!type||r.t===type)&&q.every(w=>r.h.includes(w)||r.h.includes(w.replace(/[^\p{L}\p{N}]+/gu,''))));
+const qn=nn(raw),strip=w=>w.replace(/[^\p{L}\p{N}]+/gu,'');
+const M=r=>mode==='n'?(!qn||r.hn.includes(qn)):mode==='p'?q.every(w=>r.hp.includes(w)||r.hp.includes(strip(w))):mode==='fn'?q.every(w=>r.hf.includes(w)):mode==='s'?q.every(w=>r.hs.includes(w)):q.every(w=>r.h.includes(w)||r.h.includes(strip(w))||(/\d/.test(w)&&r.h.includes(nn(w))));
+const f=rows.filter(r=>(!y||r.y===y)&&(!type||r.t===type)&&M(r));
 f.sort(so==='az'?(a,b)=>a.fn.localeCompare(b.fn):so==='old'?(a,b)=>sk(a).localeCompare(sk(b)):(a,b)=>sk(b).localeCompare(sk(a)));
 $('count').innerHTML=`<strong>${f.length}</strong> files`;
 $('list').innerHTML=f.length?f.slice(0,limit).map(r=>{const [c,l]=ft(r.x);return `<div class="card"><div class="ft ${r.f?c:'na'}">${r.f?l:'Drive'}</div><div>
 <div><span class="tg">${esc(TA[r.t]||r.t)}</span><span class="mt">${[r.y,r.n,r.d].filter(Boolean).map(v=>`<span>${hl(v,q)}</span>`).join('')}</span></div>
-<div class="ttl">${hl(r.s||r.fn,q)}</div><div class="fn">${hl(r.fn,q)}</div>${r.no?`<div class="no">${esc(r.no)}</div>`:''}
+<div class="ttl">${hl(r.s||r.fn,q)}</div><div class="fn">${hl(r.fn,q)}</div>${r.p?`<div class="st"><b>Staff:</b> ${hl(sn(r.p),q)}</div>`:''}${r.no?`<div class="no">${esc(r.no)}</div>`:''}
 <div class="acts">${r.f?`<button class="open" data-b="${esc(r.b)}" data-f="${esc(r.f)}" data-m="${esc(r.m)}" data-x="${esc(r.x)}" data-n="${esc(r.fn)}">Open file</button>`:''}${r.l?`<a class="drv" href="${esc(r.l)}" target="_blank" rel="noopener noreferrer">Open in Drive</a>`:''}</div></div></div>`}).join('')+(f.length>limit?`<button class="more" id="more">Show more (${f.length-limit})</button>`:''):'<div class="empty">No files match. Try fewer words.<br>பொருந்தும் கோப்புகள் இல்லை.</div>';}
 async function openFile(t){const old=t.textContent;t.textContent='Opening…';
 try{const pt=await dec(t.dataset.b,await (await fetch('b/'+t.dataset.b+'/f/'+t.dataset.f+'.bin')).arrayBuffer());const url=URL.createObjectURL(new Blob([pt],{type:t.dataset.m}));
@@ -109,6 +120,7 @@ $('list').onclick=ev=>{const t=ev.target.closest('.open');if(t)return openFile(t
 $('chips').onclick=ev=>{const c=ev.target.closest('.chip');if(!c)return;type=c.dataset.t;limit=60;document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c));show();window.scrollTo({top:0})};
 $('lf').onsubmit=unlock;$('eye').onclick=()=>{const p=$('pw');p.type=p.type==='password'?'text':'password';$('eye').textContent=p.type==='password'?'Show':'Hide'};
 $('q').oninput=()=>{limit=60;show()};$('clr').onclick=()=>{$('q').value='';show();$('q').focus()};$('yr').onchange=show;$('so').onchange=show;
+$('modes').onclick=ev=>{const b=ev.target.closest('.md');if(!b)return;mode=b.dataset.m;document.querySelectorAll('.md').forEach(x=>x.classList.toggle('on',x===b));$('q').placeholder=PH[mode];if(mode==='p')$('q').setAttribute('list','names');else $('q').removeAttribute('list');limit=60;show();$('q').focus()};
 $('lockb').onclick=()=>{KEYS={};rows=[];location.reload()};
 window.__start=start;
 }
